@@ -63,7 +63,7 @@ export function MarketingNav({ dark = true }: { dark?: boolean }) {
 
       <div
         className={cn(
-          "fixed inset-0 z-50 bg-bg text-ink transition-opacity duration-300",
+          "fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-bg text-ink transition-opacity duration-300",
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         aria-hidden={!open}
@@ -72,14 +72,16 @@ export function MarketingNav({ dark = true }: { dark?: boolean }) {
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Close menu"
-          className="absolute left-1/2 top-6 z-10 grid h-11 w-11 -translate-x-1/2 place-items-center border border-primary bg-primary text-lg font-bold text-white shadow-md hover:brightness-110"
+          className="fixed left-1/2 top-6 z-10 grid h-11 w-11 -translate-x-1/2 place-items-center border border-primary bg-primary text-lg font-bold text-white shadow-md hover:brightness-110"
         >
           &#10005;
         </button>
 
-        <div className="grid h-full grid-cols-1 lg:grid-cols-2">
+        <div className="grid min-h-full grid-cols-1 lg:grid-cols-2">
           <div className="hidden lg:block">
-            <img src={overlayImage} alt="" className="h-full w-full object-cover" />
+            <div className="sticky top-0 h-screen">
+              <img src={overlayImage} alt="" className="h-full w-full object-cover" />
+            </div>
           </div>
           <nav className="flex flex-col items-start justify-center gap-3 px-8 py-24 sm:gap-4 sm:px-16">
             {site.links.map((link) => (
