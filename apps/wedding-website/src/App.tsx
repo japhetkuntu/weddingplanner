@@ -7,6 +7,7 @@ import OurApproachPage from "@/pages/marketing/OurApproachPage";
 import OurJournalPage from "@/pages/marketing/OurJournalPage";
 import OurJournalPostPage from "@/pages/marketing/OurJournalPostPage";
 import ConnectWithUsPage from "@/pages/marketing/ConnectWithUsPage";
+import { PageGate } from "@/components/marketing/PageGate";
 import CoupleSitePage from "@/pages/CoupleSitePage";
 
 /** ovutor.com's own marketing site (Home / What We Do / Our Planning Packages / Our Approach /
@@ -17,6 +18,7 @@ import CoupleSitePage from "@/pages/CoupleSitePage";
  * should steer clear of them). */
 export default function App() {
   return (
+    <PageGate>
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/what-we-do" element={<WhatWeDoPage />} />
@@ -28,5 +30,6 @@ export default function App() {
       <Route path="/connect-with-us" element={<ConnectWithUsPage />} />
       <Route path="/:slug" element={<CoupleSitePage />} />
     </Routes>
+    </PageGate>
   );
 }

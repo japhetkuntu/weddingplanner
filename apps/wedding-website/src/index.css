@@ -18,3 +18,13 @@
 .rich-text a { text-decoration: underline; text-underline-offset: 3px; }
 .rich-text strong { font-weight: 700; }
 .rich-text .rt-speaker { font-size: .62em; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #E0115F; margin-right: .5em; }
+
+/* Page loader — the wordmark breathes while a gold→pink line sweeps beneath it. */
+@keyframes ovutor-loader-breathe { 0%, 100% { opacity: .55; transform: scale(.98); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes ovutor-loader-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+.ovutor-loader-logo { animation: ovutor-loader-breathe 2.4s ease-in-out infinite; }
+.ovutor-loader-bar::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, #FEB326 30%, #E0115F 70%, transparent); animation: ovutor-loader-sweep 1.5s cubic-bezier(.45, 0, .25, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ovutor-loader-logo { animation: none; }
+  .ovutor-loader-bar::after { animation: none; width: 100%; }
+}
