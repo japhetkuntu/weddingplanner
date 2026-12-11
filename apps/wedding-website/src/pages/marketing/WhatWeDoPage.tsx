@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { usePageSeo } from "@/lib/siteSettings";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
@@ -8,16 +9,13 @@ import { RichText } from "@/components/RichText";
 import { SplitRow, splitTones } from "@/components/marketing/SplitRow";
 import { Fragment, type ReactNode } from "react";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { WHAT_WE_DO } from "@/content/marketing";
 import { mergeMediaHero, mergeStatement, pickList, toMarketingMedia } from "@/content/mergeMarketing";
 import {
   getContentBlock,
-  getMarketingPage,
   type MarketingFlowDto,
   type MarketingHeroDto,
-  type MarketingSectionDto,
   type MarketingStatementDto,
 } from "@/lib/marketingApi";
 
@@ -27,32 +25,23 @@ import {
  * Every block on this page starts as its static WHAT_WE_DO copy and upgrades in place, field by
  * field, once any admin-authored content loads — see mergeMarketing.ts. */
 export default function WhatWeDoPage() {
-  usePageSeo("what-we-do", "What We Do — Ovutor", "The studio behind your wedding day.");
-  const [hero, setHero] = useState(WHAT_WE_DO.hero);
-  const [statement, setStatement] = useState(WHAT_WE_DO.statement);
-  const [flow, setFlow] = useState(WHAT_WE_DO.flow);
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
-
-  useEffect(() => {
-    getMarketingPage("what-we-do")
-      .then((data) => {
-        setHero(mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), WHAT_WE_DO.hero));
-        setStatement(mergeStatement(getContentBlock<MarketingStatementDto>(data, "statement"), WHAT_WE_DO.statement));
-        setFlow(
-          pickList(getContentBlock<MarketingFlowDto>(data, "flow")?.items, WHAT_WE_DO.flow, (item, i) => ({
-            index: String(i + 1).padStart(2, "0"),
-            title: item.title ?? "",
-            body: item.body ?? "",
-            meta: item.meta ?? "",
-            media: item.image?.url ? toMarketingMedia(item.image) : (WHAT_WE_DO.flow[i]?.media ?? { label: item.title ?? "" }),
-          })),
-        );
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {});
-  }, []);
+  usePageSeo("what-we-do");
+  const layoutPage = useMarketingPage("what-we-do");
+  const { hero, statement, flow } = useMemo(() => {
+    const data = layoutPage;
+    return {
+      hero: mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), WHAT_WE_DO.hero),
+      statement: mergeStatement(getContentBlock<MarketingStatementDto>(data, "statement"), WHAT_WE_DO.statement),
+      flow: pickList(getContentBlock<MarketingFlowDto>(data, "flow")?.items, WHAT_WE_DO.flow, (item, i) => ({
+        index: String(i + 1).padStart(2, "0"),
+        title: item.title ?? "",
+        body: item.body ?? "",
+        meta: item.meta ?? "",
+        media: item.image?.url ? toMarketingMedia(item.image) : (WHAT_WE_DO.flow[i]?.media ?? { label: item.title ?? "" }),
+      })),
+    };
+  }, [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
 
   const blocks: Record<string, ReactNode> = {
     statement: (

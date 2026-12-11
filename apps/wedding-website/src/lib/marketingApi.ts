@@ -214,31 +214,58 @@ export interface MarketingPageDto {
 /** Type-asserts one named block out of a fetched page's `content` dictionary — `null` when the
  * admin hasn't saved anything for that key yet, which every merge helper in mergeMarketing.ts
  * already treats the same as "fall back to static". */
-export function getContentBlock<T>(page: MarketingPageDto, key: string): T | null {
-  return (page.content[key] as T | undefined) ?? null;
+export function getContentBlock<T>(page: MarketingPageDto | null, key: string): T | null {
+  return (page?.content[key] as T | undefined) ?? null;
 }
 
 /** Studio-authored content for one marketing page — the Ovutor studio's own site, not a couple's.
  * Never throws for "nothing admin-authored yet" (the backend returns an empty/null shape, which is
  * a normal state); throws only on a genuine network/server failure, which callers should treat the
  * same way as "nothing admin-authored" — fall back to static content, never break the page. */
-const PAGE_CACHE_MS = 5000;
-const pageCache = new Map<string, { at: number; promise: Promise<MarketingPageDto> }>();
+const PAGE_CACHE_MS = 30_000;
+const pageCache = new Map<string, { at: number; promise: Promise<MarketingPageDto>; data?: MarketingPageDto }>();
 
 /** Several components on one page (nav, footer, the page itself, its SEO) ask for the same slug, so
- * requests made within a few seconds share one network call. */
+ * they share one network call; a loaded page is reused for a short while after it arrives (counted
+ * from when it settled, so PageGate's load and the page's own mount always hit the same response).
+ * `cache: "no-store"` keeps the browser's HTTP cache out of it, so a refresh always gets fresh copy. */
 export function getMarketingPage(pageSlug: string): Promise<MarketingPageDto> {
   const hit = pageCache.get(pageSlug);
   if (hit && Date.now() - hit.at < PAGE_CACHE_MS) return hit.promise;
-  const promise = (async () => {
-    const res = await fetch(`${BASE_URL}/api/public/marketing/pages/${pageSlug}`);
-    const body: ApiEnvelope<MarketingPageDto> = await res.json();
-    if (!res.ok || body.code >= 400 || !body.data) throw new ApiError(body.message, body.code);
-    return body.data;
-  })();
-  promise.catch(() => pageCache.delete(pageSlug));
-  pageCache.set(pageSlug, { at: Date.now(), promise });
-  return promise;
+  const entry: { at: number; promise: Promise<MarketingPageDto>; data?: MarketingPageDto } = {
+    at: Number.POSITIVE_INFINITY, // in flight: always reuse
+    promise: (async () => {
+      const res = await fetch(`${BASE_URL}/api/public/marketing/pages/${pageSlug}`, { cache: "no-store" });
+      const body: ApiEnvelope<MarketingPageDto> = await res.json();
+      if (!res.ok || body.code >= 400 || !body.data) throw new ApiError(body.message, body.code);
+      return body.data;
+    })(),
+  };
+  entry.promise.then(
+    (data) => {
+      entry.data = data;
+      entry.at = Date.now();
+    },
+    () => {
+      if (pageCache.get(pageSlug) === entry) pageCache.delete(pageSlug);
+    },
+  );
+  pageCache.set(pageSlug, entry);
+  return entry.promise;
+}
+
+/** Puts already-fetched pages into the cache — the server does this before rendering, and the
+ * browser does it with the copy the server embedded in the HTML, so both render the same content. */
+export function seedMarketingPages(pages: Record<string, MarketingPageDto>) {
+  for (const [slug, data] of Object.entries(pages)) {
+    pageCache.set(slug, { at: Date.now(), promise: Promise.resolve(data), data });
+  }
+}
+
+/** The already-loaded copy of a page, if there is one — lets components start from real content on
+ * their first render instead of the built-in defaults. */
+export function peekMarketingPage(pageSlug: string): MarketingPageDto | null {
+  return pageCache.get(pageSlug)?.data ?? null;
 }
 
 /** Sends a "Connect with Us" form submission to the studio — it shows up in the Admin Portal's

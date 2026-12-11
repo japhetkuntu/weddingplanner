@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { NAV_LINKS, STUDIO } from "@/content/marketing";
 import { pick } from "@/content/mergeMarketing";
-import { getContentBlock, getMarketingPage, type MarketingNavigationDto, type MarketingSiteLabelsDto, type MarketingSocialDto, type MarketingSeoDto } from "@/lib/marketingApi";
+import { PAGE_SEO, canonicalOrigin } from "@/lib/seo";
+import { getContentBlock, getMarketingPage, peekMarketingPage, type MarketingPageDto, type MarketingNavigationDto, type MarketingSiteLabelsDto, type MarketingSocialDto, type MarketingSeoDto } from "@/lib/marketingApi";
 
 export interface SiteLabels {
   readStory: string;
@@ -63,36 +64,41 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   tagline: STUDIO.tagline,
 };
 
+function toSettings(data: MarketingPageDto): SiteSettings {
+  const nav = getContentBlock<MarketingNavigationDto>(data, "navigation");
+  const lab = getContentBlock<MarketingSiteLabelsDto>(data, "labels");
+  const social = getContentBlock<MarketingSocialDto>(data, "social");
+  const links = (nav?.links ?? []).filter((l) => l.label?.trim() && l.to?.trim()).map((l) => ({ label: l.label as string, to: l.to as string }));
+  const labels = { ...DEFAULT_LABELS };
+  (Object.keys(DEFAULT_LABELS) as (keyof SiteLabels)[]).forEach((k) => {
+    labels[k] = pick((lab as Record<string, string | null | undefined> | null)?.[k], DEFAULT_LABELS[k]);
+  });
+  return {
+    links: links.length ? links : NAV_LINKS,
+    loginLabel: pick(nav?.loginLabel, DEFAULT_SETTINGS.loginLabel),
+    loginUrl: pick(nav?.loginUrl, DEFAULT_SETTINGS.loginUrl),
+    labels,
+    instagram: pick(social?.instagram, STUDIO.instagram),
+    email: pick(social?.email, STUDIO.email),
+    location: pick(social?.location, STUDIO.location),
+    tagline: pick(social?.tagline, STUDIO.tagline),
+  };
+}
+
 /** Site-wide editable settings (navigation, the Log in button, interface wording, studio contact
- * line) — one shared "studio" content page, fetched once and reused by every component. Starts from
- * the built-in defaults so nothing flashes or breaks if the request is slow or fails. */
+ * line) — one shared "studio" content page, fetched once and reused by every component. PageGate
+ * loads it before any marketing page renders, so this normally starts from the real settings; the
+ * built-in defaults only fill fields the admin left blank (or a couple's site, which isn't gated). */
 export function useSiteSettings(): SiteSettings {
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<SiteSettings>(() => {
+    const cached = peekMarketingPage("studio");
+    return cached ? toSettings(cached) : DEFAULT_SETTINGS;
+  });
 
   useEffect(() => {
     let alive = true;
     getMarketingPage("studio")
-      .then((data) => {
-        if (!alive) return;
-        const nav = getContentBlock<MarketingNavigationDto>(data, "navigation");
-        const lab = getContentBlock<MarketingSiteLabelsDto>(data, "labels");
-        const social = getContentBlock<MarketingSocialDto>(data, "social");
-        const links = (nav?.links ?? []).filter((l) => l.label?.trim() && l.to?.trim()).map((l) => ({ label: l.label as string, to: l.to as string }));
-        const labels = { ...DEFAULT_LABELS };
-        (Object.keys(DEFAULT_LABELS) as (keyof SiteLabels)[]).forEach((k) => {
-          labels[k] = pick((lab as Record<string, string | null | undefined> | null)?.[k], DEFAULT_LABELS[k]);
-        });
-        setSettings({
-          links: links.length ? links : NAV_LINKS,
-          loginLabel: pick(nav?.loginLabel, DEFAULT_SETTINGS.loginLabel),
-          loginUrl: pick(nav?.loginUrl, DEFAULT_SETTINGS.loginUrl),
-          labels,
-          instagram: pick(social?.instagram, STUDIO.instagram),
-          email: pick(social?.email, STUDIO.email),
-          location: pick(social?.location, STUDIO.location),
-          tagline: pick(social?.tagline, STUDIO.tagline),
-        });
-      })
+      .then((data) => alive && setSettings(toSettings(data)))
       .catch(() => {});
     return () => {
       alive = false;
@@ -103,24 +109,41 @@ export function useSiteSettings(): SiteSettings {
 }
 
 /** Sets the browser tab title and search description for a marketing page from its editable "seo"
- * block, falling back to the built-in defaults. */
-export function usePageSeo(pageSlug: string, fallbackTitle: string, fallbackDescription = "") {
+ * block, falling back to the built-in defaults. The server render writes the same tags into the
+ * HTML (see entry-server.tsx), so this only keeps them right during in-app navigation. */
+export function usePageSeo(pageSlug: string) {
   useEffect(() => {
-    document.title = fallbackTitle;
-    setMeta(fallbackDescription);
+    const fallback = PAGE_SEO[pageSlug] ?? { title: "Ovutor", description: "" };
+    const apply = (data: MarketingPageDto | null) => {
+      const seo = getContentBlock<MarketingSeoDto>(data, "seo");
+      document.title = pick(seo?.title, fallback.title);
+      setMeta(pick(seo?.description, fallback.description));
+    };
+    apply(peekMarketingPage(pageSlug));
+    setCanonical();
     let alive = true;
     getMarketingPage(pageSlug)
       .then((data) => {
-        if (!alive) return;
-        const seo = getContentBlock<MarketingSeoDto>(data, "seo");
-        document.title = pick(seo?.title, fallbackTitle);
-        setMeta(pick(seo?.description, fallbackDescription));
+        if (alive) apply(data);
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [pageSlug, fallbackTitle, fallbackDescription]);
+  }, [pageSlug]);
+}
+
+/** Points search engines at the one real URL for this page (apex host, no query string), so the
+ * www copy and tracking-parameter variants are folded into it rather than indexed separately. */
+function setCanonical() {
+  const origin = canonicalOrigin(window.location.origin);
+  let el = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!el) {
+    el = document.createElement("link");
+    el.rel = "canonical";
+    document.head.appendChild(el);
+  }
+  el.href = `${origin}${window.location.pathname}`;
 }
 
 function setMeta(description: string) {

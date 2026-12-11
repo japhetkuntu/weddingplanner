@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { usePageSeo, useSiteSettings } from "@/lib/siteSettings";
 import { cn } from "@ovutor/ui";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
@@ -6,7 +7,6 @@ import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 import { HeroMedia } from "@/components/marketing/HeroMedia";
 import { Fragment, type ReactNode } from "react";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { StackedSection } from "@/components/marketing/StackedSection";
 import { PlaceholderImage } from "@/components/PlaceholderImage";
@@ -15,9 +15,7 @@ import { OUR_APPROACH, type MarketingMedia } from "@/content/marketing";
 import { mergeMediaHero, mergeText, pick, pickList, toMarketingMedia } from "@/content/mergeMarketing";
 import {
   getContentBlock,
-  getMarketingPage,
   type MarketingHeroDto,
-  type MarketingSectionDto,
   type MarketingStepsDto,
   type MarketingDiagramDto,
   type MarketingTextDto,
@@ -65,39 +63,27 @@ function ProcessDiagram({ labels }: { labels: string[] }) {
  * above the text, and the body is rich text so every paragraph, list and heading is the admin's choice. Every block starts as its static
  * OUR_APPROACH copy and upgrades in place once admin content loads — see mergeMarketing.ts. */
 export default function OurApproachPage() {
-  usePageSeo("our-approach", "Our Approach — Ovutor", "A process built around you.");
+  usePageSeo("our-approach");
   const site = useSiteSettings();
-  const [hero, setHero] = useState(OUR_APPROACH.hero);
-  const [intro, setIntro] = useState(OUR_APPROACH.intro);
-  const [steps, setSteps] = useState<Step[]>(OUR_APPROACH.steps as Step[]);
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
-  const [diagram, setDiagram] = useState<string[]>(OUR_APPROACH.diagram);
-  const [diagramImage, setDiagramImage] = useState<{ src: string; label: string } | null>(null);
-  const [introTitle, setIntroTitle] = useState("Our approach");
-
-  useEffect(() => {
-    getMarketingPage("our-approach")
-      .then((data) => {
-        setHero(mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), OUR_APPROACH.hero));
-        setIntroTitle(pick(getContentBlock<MarketingTextDto>(data, "intro")?.title, "Our approach"));
-        setIntro(mergeText(getContentBlock<MarketingTextDto>(data, "intro"), OUR_APPROACH.intro));
-        const diagramBlock = getContentBlock<MarketingDiagramDto>(data, "diagram");
-        setDiagram(pickList(diagramBlock?.items, OUR_APPROACH.diagram, (item) => item));
-        setDiagramImage(diagramBlock?.image?.url ? { src: diagramBlock.image.url, label: diagramBlock.image.label ?? "" } : null);
-        setSteps(
-          pickList(getContentBlock<MarketingStepsDto>(data, "steps")?.items, OUR_APPROACH.steps as Step[], (item, i) => ({
-            index: String(i + 1).padStart(2, "0"),
-            title: item.title ?? "",
-            body: item.body ?? "",
-            media: item.image?.url ? toMarketingMedia(item.image) : undefined,
-          })),
-        );
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {});
-  }, []);
+  const layoutPage = useMarketingPage("our-approach");
+  const { hero, intro, introTitle, diagram, diagramImage, steps } = useMemo(() => {
+    const data = layoutPage;
+    const diagramBlock = getContentBlock<MarketingDiagramDto>(data, "diagram");
+    return {
+      hero: mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), OUR_APPROACH.hero),
+      introTitle: pick(getContentBlock<MarketingTextDto>(data, "intro")?.title, "Our approach"),
+      intro: mergeText(getContentBlock<MarketingTextDto>(data, "intro"), OUR_APPROACH.intro),
+      diagram: pickList(diagramBlock?.items, OUR_APPROACH.diagram, (item) => item),
+      diagramImage: diagramBlock?.image?.url ? { src: diagramBlock.image.url, label: diagramBlock.image.label ?? "" } : null,
+      steps: pickList(getContentBlock<MarketingStepsDto>(data, "steps")?.items, OUR_APPROACH.steps as Step[], (item, i) => ({
+        index: String(i + 1).padStart(2, "0"),
+        title: item.title ?? "",
+        body: item.body ?? "",
+        media: item.image?.url ? toMarketingMedia(item.image) : undefined,
+      })),
+    };
+  }, [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
 
   const blocks: Record<string, ReactNode> = {
     steps: (

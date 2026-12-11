@@ -12,4 +12,9 @@ export default defineConfig({
   server: {
     port: 5175,
   },
+  // The server render bundle (dist/server) carries React and everything else inside it, so the
+  // Node process on the droplet needs no node_modules of its own.
+  ssr: {
+    noExternal: true,
+  },
 });

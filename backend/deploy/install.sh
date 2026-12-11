@@ -119,6 +119,7 @@ echo "== 8/10: app directories =="
 # unit, since Nginx serves the files directly rather than proxying to a process.
 mkdir -p /var/www/ovutor/client-api/logs /var/www/ovutor/admin-api/logs
 mkdir -p /var/www/ovutor/admin-portal /var/www/ovutor/client-portal /var/www/ovutor/wedding-website
+mkdir -p /var/www/ovutor/wedding-website-ssr
 chown -R www-data:www-data /var/www/ovutor
 mkdir -p /etc/ovutor
 chmod 700 /etc/ovutor
@@ -130,6 +131,7 @@ fi
 
 install -m 644 "$SRC_DIR/backend/deploy/ovutor-client-api.service" /etc/systemd/system/ovutor-client-api.service
 install -m 644 "$SRC_DIR/backend/deploy/ovutor-admin-api.service" /etc/systemd/system/ovutor-admin-api.service
+install -m 644 "$SRC_DIR/backend/deploy/ovutor-wedding-website.service" /etc/systemd/system/ovutor-wedding-website.service
 
 sed \
   -e "s/__CLIENT_API_DOMAIN__/${CLIENT_API_DOMAIN}/g" \
@@ -167,7 +169,7 @@ systemctl daemon-reload
 # enabled — without this, the services would work fine right after deploy.sh but
 # silently not come back on a droplet reboot. Not started here (--now) since nothing's
 # published to /var/www/ovutor yet; deploy.sh's `systemctl restart` does that part.
-systemctl enable ovutor-client-api ovutor-admin-api
+systemctl enable ovutor-client-api ovutor-admin-api ovutor-wedding-website
 systemctl reload nginx
 
 echo "== 10/10: firewall =="

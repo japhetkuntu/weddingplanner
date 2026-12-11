@@ -1,0 +1,27 @@
+[Unit]
+Description=Ovutor wedding website (server-rendered pages)
+After=network.target ovutor-client-api.service
+Wants=ovutor-client-api.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/ovutor/wedding-website-ssr
+ExecStart=/usr/bin/node /var/www/ovutor/wedding-website-ssr/server/server.mjs
+Restart=always
+RestartSec=3
+SyslogIdentifier=ovutor-wedding-website
+StandardOutput=journal
+StandardError=journal
+
+Environment=NODE_ENV=production
+Environment=PORT=5002
+Environment=HOST=127.0.0.1
+# The client API on this machine, reached directly rather than through nginx/HTTPS.
+Environment=API_INTERNAL_URL=http://127.0.0.1:5000
+# The static build nginx serves; the server reads its index.html as the page template.
+Environment=CLIENT_DIR=/var/www/ovutor/wedding-website
+
+[Install]
+WantedBy=multi-user.target

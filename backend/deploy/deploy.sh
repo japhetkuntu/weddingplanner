@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds and (re)deploys both APIs and all three frontends from source already on the
-# droplet. Run this for the first deploy (after install.sh) and for every subsequent
+# Builds and (re)deploys both APIs, all three frontends and the wedding website's render
+# server from source already on the droplet. Run this for the first deploy (after install.sh) and for every subsequent
 # update.
 #
 # Usage: sudo bash /opt/ovutor-src/backend/deploy/deploy.sh
@@ -106,6 +106,80 @@ publish_frontend() {
 
 publish_frontend admin-portal
 publish_frontend client-portal
-publish_frontend wedding-website
+
+# The wedding website is a static build plus a small Node render server that turns each
+# marketing page into finished HTML with its live content (see ovutor-wedding-website.service).
+echo "== building wedding-website =="
+pnpm --filter "@ovutor/wedding-website" build
+WEB_OUT=/var/www/ovutor/wedding-website
+SSR_OUT=/var/www/ovutor/wedding-website-ssr
+mkdir -p "$WEB_OUT" "$SSR_OUT/server" "$SSR_OUT/dist"
+rsync -a --delete "$SRC_DIR/apps/wedding-website/dist/client/" "$WEB_OUT/"
+rsync -a --delete "$SRC_DIR/apps/wedding-website/dist/server/" "$SSR_OUT/dist/server/"
+install -m 644 "$SRC_DIR/apps/wedding-website/server/server.mjs" "$SSR_OUT/server/server.mjs"
+chown -R www-data:www-data "$WEB_OUT" "$SSR_OUT"
+
+install -m 644 "$SRC_DIR/backend/deploy/ovutor-wedding-website.service" /etc/systemd/system/ovutor-wedding-website.service
+systemctl daemon-reload
+systemctl enable ovutor-wedding-website >/dev/null 2>&1 || true
+systemctl restart ovutor-wedding-website
+wait_healthy "http://127.0.0.1:5002/" ovutor-wedding-website
+
+# Point the live nginx site at the render server. Like the client_max_body_size sync above,
+# this edits the certbot-managed file in place rather than re-rendering it: in every server
+# block that serves the wedding website (the HTTP one and certbot's HTTPS one) it swaps the
+# old SPA fallback for the render server, and sends www to the bare domain. Safe to re-run.
+if [[ -f "$NGINX_SITE" ]] && ! grep -q "@ovutor_ssr" "$NGINX_SITE"; then
+  echo "== pointing nginx at the wedding-website render server =="
+  cp "$NGINX_SITE" "$NGINX_SITE.bak-ssr"
+  python3 - "$NGINX_SITE" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path).read()
+SSR = """
+	location @ovutor_ssr {
+		proxy_pass http://127.0.0.1:5002;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+	}
+"""
+# Split into top-level server blocks by brace depth.
+out, i, n = [], 0, len(text)
+for m in re.finditer(r"^server\s*\{", text, re.M):
+    if m.start() < i:
+        continue
+    depth, j = 0, m.start()
+    while j < n:
+        if text[j] == "{": depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0: break
+        j += 1
+    out.append(text[i:m.start()])
+    block = text[m.start():j + 1]
+    if "root /var/www/ovutor/wedding-website;" in block:
+        block = block.replace("try_files $uri $uri/ /index.html;", "try_files $uri @ovutor_ssr;")
+        block = block[:-1].rstrip() + "\n" + SSR + "}"
+        names = re.search(r"server_name\s+([^;]+);", block)
+        hosts = names.group(1).split() if names else []
+        apex = next((h for h in hosts if not h.startswith("www.")), None)
+        if apex and f"www.{apex}" in hosts:
+            block = block.replace(names.group(0), names.group(0) + f"\n\tif ($host = www.{apex}) {{ return 301 https://{apex}$request_uri; }}", 1)
+    out.append(block)
+    i = j + 1
+out.append(text[i:])
+open(path, "w").write("".join(out))
+PY
+  if nginx -t; then
+    systemctl reload nginx
+  else
+    echo "nginx rejected the change — restoring the previous config"
+    cp "$NGINX_SITE.bak-ssr" "$NGINX_SITE"
+    systemctl reload nginx
+  fi
+fi
 
 echo "Deploy complete."

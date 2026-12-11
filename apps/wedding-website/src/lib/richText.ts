@@ -6,9 +6,12 @@ function cleanStyle(style: string): string {
   return m ? `text-align:${m[1].toLowerCase()}` : "";
 }
 
+const TEXT_NODE = 3;
+const ELEMENT_NODE = 1;
+
 function walk(node: Node, doc: Document): Node | null {
-  if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.textContent ?? "");
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  if (node.nodeType === TEXT_NODE) return doc.createTextNode(node.textContent ?? "");
+  if (node.nodeType !== ELEMENT_NODE) return null;
   const el = node as HTMLElement;
   if (DROP.has(el.tagName)) return null;
   const frag = doc.createDocumentFragment();
@@ -40,14 +43,23 @@ function walk(node: Node, doc: Document): Node | null {
 /** Allow-list sanitiser for admin-authored rich text: keeps basic formatting, lists, headings,
  * links and text alignment; drops everything else (scripts, handlers, unknown styles). */
 export function sanitizeHtml(html: string): string {
-  if (typeof DOMParser === "undefined") return "";
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
-  const out = document.createElement("div");
+  const parse = parseHtml ?? (typeof DOMParser !== "undefined" ? (h: string) => new DOMParser().parseFromString(h, "text/html") : null);
+  if (!parse) return "";
+  const doc = parse(`<!doctype html><html><body>${html}</body></html>`);
+  const out = doc.createElement("div");
   doc.body.childNodes.forEach((n) => {
-    const r = walk(n, document);
+    const r = walk(n, doc);
     if (r) out.appendChild(r);
   });
   return out.innerHTML;
+}
+
+let parseHtml: ((html: string) => Document) | null = null;
+
+/** Lets the server render supply an HTML parser (the browser uses its own DOMParser), so admin rich
+ * text is in the server-rendered HTML rather than appearing only once the page's script runs. */
+export function setHtmlParser(parse: (html: string) => Document) {
+  parseHtml = parse;
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

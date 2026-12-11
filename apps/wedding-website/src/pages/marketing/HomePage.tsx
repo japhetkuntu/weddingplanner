@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { RichText } from "@/components/RichText";
 import { usePageSeo } from "@/lib/siteSettings";
 import { Link } from "react-router-dom";
@@ -6,36 +7,21 @@ import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
 import { HeroMedia } from "@/components/marketing/HeroMedia";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { HOME } from "@/content/marketing";
 import { mergeHero } from "@/content/mergeMarketing";
-import { getContentBlock, getMarketingPage, type MarketingHeroDto, type MarketingSectionDto } from "@/lib/marketingApi";
+import { getContentBlock, type MarketingHeroDto } from "@/lib/marketingApi";
 
 /** The landing page is deliberately a single section by default — a full-bleed image/video hero
  * (the thedestinationwedding.co inspiration), nothing else competing for attention. Every field
- * below starts out as the static `HOME.hero` copy (so the page never waits on the network, and
- * degrades perfectly if the API is slow or down) and is upgraded in place, field by field, once
- * any admin-authored content loads — see mergeHero. Admin-added extra sections, if any, render
+ * comes from the admin-authored content (rendered on the server, or loaded by PageGate before the
+ * page mounts); the static `HOME.hero` copy only fills fields the admin left blank — see mergeHero. Admin-added extra sections, if any, render
  * after the hero. */
 export default function HomePage() {
-  usePageSeo("home", "Ovutor — Thoughtfully planned. Beautifully celebrated.", "A boutique studio designing intimate, unforgettable weddings.");
-  const [hero, setHero] = useState(HOME.hero);
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
-
-  useEffect(() => {
-    getMarketingPage("home")
-      .then((data) => {
-        setHero(mergeHero(getContentBlock<MarketingHeroDto>(data, "hero"), HOME.hero));
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {
-        // Nothing admin-authored, or the API is unreachable — both resolve to "keep showing
-        // the static content already on screen", so there's nothing to do here.
-      });
-  }, []);
+  usePageSeo("home");
+  const layoutPage = useMarketingPage("home");
+  const hero = useMemo(() => mergeHero(getContentBlock<MarketingHeroDto>(layoutPage, "hero"), HOME.hero), [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
 
   return (
     <div className="ovutor-fade-in bg-bg font-sans text-ink">

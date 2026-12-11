@@ -3,8 +3,9 @@ import { cn } from "@ovutor/ui";
 
 /** Fades and slides an element up into place the first time it scrolls into view — the animation
  * a long photo-heavy page needs to feel alive rather than just dumping every image on load.
- * IntersectionObserver-based (no animation library), fires once per element, and respects
- * `prefers-reduced-motion` by skipping straight to the visible state. */
+ * Starts fully visible (that's what the server-rendered HTML, search engines and browsers without
+ * script get); once the page is running, anything still below the fold is tucked away and revealed
+ * on scroll. IntersectionObserver-based, fires once per element, respects `prefers-reduced-motion`. */
 export function RevealOnScroll({
   children,
   delayMs = 0,
@@ -15,21 +16,20 @@ export function RevealOnScroll({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [state, setState] = useState<"static" | "hidden" | "shown">("static");
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Already on screen: leave it as it is rather than hiding something the visitor can see.
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setVisible(true);
-      return;
-    }
-
+    setState("hidden");
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setVisible(true);
+          setState("shown");
           observer.disconnect();
         }
       },
@@ -42,8 +42,12 @@ export function RevealOnScroll({
   return (
     <div
       ref={ref}
-      className={cn("transition-all duration-700 ease-out", visible ? "translate-y-0 opacity-100" : "translate-y-8 opacity-0", className)}
-      style={{ transitionDelay: visible ? `${delayMs}ms` : "0ms" }}
+      className={cn(
+        state !== "static" && "transition-all duration-700 ease-out",
+        state === "hidden" ? "translate-y-8 opacity-0" : "translate-y-0 opacity-100",
+        className,
+      )}
+      style={{ transitionDelay: state === "shown" ? `${delayMs}ms` : "0ms" }}
     >
       {children}
     </div>

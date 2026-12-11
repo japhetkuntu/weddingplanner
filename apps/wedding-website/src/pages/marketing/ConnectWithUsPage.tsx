@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { usePageSeo, useSiteSettings } from "@/lib/siteSettings";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
@@ -6,20 +7,17 @@ import { PlaceholderImage } from "@/components/PlaceholderImage";
 import { RichText } from "@/components/RichText";
 import { Fragment, type ReactNode } from "react";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { Button, cn } from "@ovutor/ui";
 import { CONNECT, STUDIO } from "@/content/marketing";
 import { mergeMediaHero, mergeParagraphs, pick } from "@/content/mergeMarketing";
 import {
   getContentBlock,
-  getMarketingPage,
   submitEnquiry,
   type MarketingContactDetailsDto,
   type MarketingFeatureDto,
   type MarketingHeroDto,
   type MarketingParagraphsDto,
-  type MarketingSectionDto,
 } from "@/lib/marketingApi";
 
 const FIELD_CLASS =
@@ -82,18 +80,23 @@ function noteParagraphs(note: string): string[] {
 export default function ConnectWithUsPage() {
   const site = useSiteSettings();
   const L = site.labels;
-  usePageSeo("connect-with-us", "Connect with Us — Ovutor", "Tell us about your wedding and we'll be in touch.");
+  usePageSeo("connect-with-us");
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [intimate, setIntimate] = useState<boolean | null>(null);
   const [consult, setConsult] = useState<boolean | null>(null);
-  const [hero, setHero] = useState({ eyebrow: CONNECT.eyebrow, title: CONNECT.title, media: [CONNECT.media] });
-  const [intro, setIntro] = useState({ paragraphs: CONNECT.paragraphs, formNote: CONNECT.formNote });
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
-  const [details, setDetails] = useState<MarketingContactDetailsDto>({});
-  const [feature, setFeature] = useState<MarketingFeatureDto | null>(null);
+  const layoutPage = useMarketingPage("connect-with-us");
+  const { hero, intro, details, feature } = useMemo(() => {
+    const data = layoutPage;
+    return {
+      hero: mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), { eyebrow: CONNECT.eyebrow, title: CONNECT.title, media: [CONNECT.media] }),
+      intro: mergeParagraphs(getContentBlock<MarketingParagraphsDto>(data, "intro"), CONNECT.paragraphs, CONNECT.formNote),
+      details: getContentBlock<MarketingContactDetailsDto>(data, "details") ?? {},
+      feature: getContentBlock<MarketingFeatureDto>(data, "before-form"),
+    };
+  }, [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
   const contactLine = (details.email ?? STUDIO.email ?? "").trim();
   const featureView = {
     show: !feature?.hidden,
@@ -103,19 +106,6 @@ export default function ConnectWithUsPage() {
       ? { src: feature.image.url, label: feature.image.label ?? "", focalPoint: "center" as const }
       : CONNECT.feature.media,
   };
-
-  useEffect(() => {
-    getMarketingPage("connect-with-us")
-      .then((data) => {
-        setHero(mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), { eyebrow: CONNECT.eyebrow, title: CONNECT.title, media: [CONNECT.media] }));
-        setIntro(mergeParagraphs(getContentBlock<MarketingParagraphsDto>(data, "intro"), CONNECT.paragraphs, CONNECT.formNote));
-        setDetails(getContentBlock<MarketingContactDetailsDto>(data, "details") ?? {});
-        setFeature(getContentBlock<MarketingFeatureDto>(data, "before-form"));
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {});
-  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

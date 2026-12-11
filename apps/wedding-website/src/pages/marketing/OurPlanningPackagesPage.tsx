@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { usePageSeo } from "@/lib/siteSettings";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
@@ -9,17 +10,14 @@ import { PackageShowcase } from "@/components/marketing/PackageShowcase";
 import { usePlanningPackages } from "@/lib/usePlanningPackages";
 import { Fragment, type ReactNode } from "react";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { PLANNING_PACKAGES } from "@/content/marketing";
 import { pick, mergeHeadingBody, mergeImageBlock, mergeMediaHero, mergeText } from "@/content/mergeMarketing";
 import {
   getContentBlock,
-  getMarketingPage,
   type MarketingHeadingBodyDto,
   type MarketingHeroDto,
   type MarketingImageBlockDto,
-  type MarketingSectionDto,
   type MarketingTextDto,
 } from "@/lib/marketingApi";
 
@@ -30,34 +28,23 @@ import {
  * static PLANNING_PACKAGES copy and upgrades in place, field by field, once any admin-authored
  * content loads — see mergeMarketing.ts. */
 export default function OurPlanningPackagesPage() {
-  usePageSeo("our-planning-packages", "Our Planning Packages — Ovutor", "Destination weddings, designed with intention.");
-  const [hero, setHero] = useState(PLANNING_PACKAGES.hero);
-  const [intro, setIntro] = useState(PLANNING_PACKAGES.intro);
-  const [dividerPhoto, setDividerPhoto] = useState(PLANNING_PACKAGES.dividerPhoto);
-  const [dividerTitle, setDividerTitle] = useState("Our Services");
-  const [headingBlock, setHeadingBlock] = useState({ heading: PLANNING_PACKAGES.heading, body: PLANNING_PACKAGES.body });
+  usePageSeo("our-planning-packages");
   const { categories, labels } = usePlanningPackages();
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
-
-  useEffect(() => {
-    getMarketingPage("our-planning-packages")
-      .then((data) => {
-        setHero(mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), PLANNING_PACKAGES.hero));
-        setIntro(mergeText(getContentBlock<MarketingTextDto>(data, "intro"), PLANNING_PACKAGES.intro));
-        setDividerTitle(pick(getContentBlock<MarketingImageBlockDto>(data, "divider")?.title, "Our Services"));
-        setDividerPhoto(mergeImageBlock(getContentBlock<MarketingImageBlockDto>(data, "divider"), PLANNING_PACKAGES.dividerPhoto));
-        setHeadingBlock(
-          mergeHeadingBody(getContentBlock<MarketingHeadingBodyDto>(data, "heading"), {
-            heading: PLANNING_PACKAGES.heading,
-            body: PLANNING_PACKAGES.body,
-          }),
-        );
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {});
-  }, []);
+  const layoutPage = useMarketingPage("our-planning-packages");
+  const { hero, intro, dividerTitle, dividerPhoto, headingBlock } = useMemo(() => {
+    const data = layoutPage;
+    return {
+      hero: mergeMediaHero(getContentBlock<MarketingHeroDto>(data, "hero"), PLANNING_PACKAGES.hero),
+      intro: mergeText(getContentBlock<MarketingTextDto>(data, "intro"), PLANNING_PACKAGES.intro),
+      dividerTitle: pick(getContentBlock<MarketingImageBlockDto>(data, "divider")?.title, "Our Services"),
+      dividerPhoto: mergeImageBlock(getContentBlock<MarketingImageBlockDto>(data, "divider"), PLANNING_PACKAGES.dividerPhoto),
+      headingBlock: mergeHeadingBody(getContentBlock<MarketingHeadingBodyDto>(data, "heading"), {
+        heading: PLANNING_PACKAGES.heading,
+        body: PLANNING_PACKAGES.body,
+      }),
+    };
+  }, [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
 
   const blocks: Record<string, ReactNode> = {
     intro: (

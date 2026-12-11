@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { usePageSeo, useSiteSettings } from "@/lib/siteSettings";
 import { Link } from "react-router-dom";
 import { cn } from "@ovutor/ui";
@@ -8,11 +9,10 @@ import { RichText } from "@/components/RichText";
 import { SplitRow, splitTones } from "@/components/marketing/SplitRow";
 import { Fragment, type ReactNode } from "react";
 import { orderPage } from "@/lib/pageLayout";
-import type { MarketingPageDto } from "@/lib/marketingApi";
 import { DynamicContentBlock } from "@/components/marketing/DynamicContentBlock";
 import { JOURNAL, JOURNAL_CATEGORIES, JOURNAL_POSTS } from "@/content/marketing";
 import { mergeJournalPosts, mergeTextHero } from "@/content/mergeMarketing";
-import { getContentBlock, getMarketingPage, type MarketingJournalCategoriesDto, type MarketingHeroDto, type MarketingPostsDto, type MarketingSectionDto } from "@/lib/marketingApi";
+import { getContentBlock, type MarketingJournalCategoriesDto, type MarketingHeroDto, type MarketingPostsDto } from "@/lib/marketingApi";
 
 const ALL = "All Posts";
 
@@ -22,27 +22,20 @@ const ALL = "All Posts";
  * text and the post list are both admin-editable — see mergeMarketing.ts. */
 export default function OurJournalPage() {
   const site = useSiteSettings();
-  usePageSeo("our-journal", "Our Journal — Ovutor", "Real weddings, destination guides and planning advice.");
+  usePageSeo("our-journal");
   const [filter, setFilter] = useState(ALL);
-  const [masthead, setMasthead] = useState(JOURNAL.masthead);
-  const [journalPosts, setJournalPosts] = useState(JOURNAL_POSTS);
-  const [categories, setCategories] = useState<string[]>(JOURNAL_CATEGORIES);
-  const [sections, setSections] = useState<MarketingSectionDto[]>([]);
-  const [layoutPage, setLayoutPage] = useState<MarketingPageDto | null>(null);
+  const layoutPage = useMarketingPage("our-journal");
+  const { masthead, journalPosts, categories } = useMemo(() => {
+    const data = layoutPage;
+    const cats = getContentBlock<MarketingJournalCategoriesDto>(data, "categories")?.items?.filter((c) => c.trim());
+    return {
+      masthead: mergeTextHero(getContentBlock<MarketingHeroDto>(data, "hero"), JOURNAL.masthead),
+      journalPosts: mergeJournalPosts(getContentBlock<MarketingPostsDto>(data, "posts")?.items, JOURNAL_POSTS),
+      categories: cats?.length ? [ALL, ...cats.filter((c) => c !== ALL)] : JOURNAL_CATEGORIES,
+    };
+  }, [layoutPage]);
+  const sections = layoutPage?.sections ?? [];
   const posts = useMemo(() => (filter === ALL ? journalPosts : journalPosts.filter((p) => p.category === filter)), [filter, journalPosts]);
-
-  useEffect(() => {
-    getMarketingPage("our-journal")
-      .then((data) => {
-        setMasthead(mergeTextHero(getContentBlock<MarketingHeroDto>(data, "hero"), JOURNAL.masthead));
-        setJournalPosts(mergeJournalPosts(getContentBlock<MarketingPostsDto>(data, "posts")?.items, JOURNAL_POSTS));
-        const cats = getContentBlock<MarketingJournalCategoriesDto>(data, "categories")?.items?.filter((c) => c.trim());
-        if (cats?.length) setCategories([ALL, ...cats.filter((c) => c !== ALL)]);
-        setLayoutPage(data);
-        setSections(data.sections);
-      })
-      .catch(() => {});
-  }, []);
 
   const blocks: Record<string, ReactNode> = {
     posts: (

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useMarketingPage } from "@/lib/useMarketingPage";
 import { useSiteSettings } from "@/lib/siteSettings";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
@@ -8,32 +9,23 @@ import { GalleryGrid } from "@/components/marketing/GalleryGrid";
 import { RichText } from "@/components/RichText";
 import { JOURNAL_POSTS } from "@/content/marketing";
 import { mergeJournalPosts } from "@/content/mergeMarketing";
-import { getContentBlock, getMarketingPage, type MarketingPostsDto } from "@/lib/marketingApi";
+import { getContentBlock, type MarketingPostsDto } from "@/lib/marketingApi";
 
 /** A post's detail page looks itself up by slug within the same merged post list the journal
  * index page builds (see mergeJournalPosts) — not just the static JOURNAL_POSTS — so an
- * admin-added post is reachable at its own URL, not just listed on the index. Starts from the
- * static list (so an existing post's page never waits on the network) and only redirects to the
- * journal index once the merged list has actually loaded and still doesn't contain this slug —
- * redirecting before that would incorrectly bounce a brand-new admin-added post that just hasn't
- * loaded yet. */
+ * admin-added post is reachable at its own URL, not just listed on the index. Only redirects to
+ * the journal index once the merged list has actually loaded and still doesn't contain this slug. */
 function formatDate(iso: string) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
 export default function OurJournalPostPage() {
   const site = useSiteSettings();
   const { postSlug } = useParams<{ postSlug: string }>();
-  const [posts, setPosts] = useState(JOURNAL_POSTS);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    getMarketingPage("our-journal")
-      .then((data) => setPosts(mergeJournalPosts(getContentBlock<MarketingPostsDto>(data, "posts")?.items, JOURNAL_POSTS)))
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, []);
+  const data = useMarketingPage("our-journal");
+  const loaded = data !== null;
+  const posts = useMemo(() => mergeJournalPosts(getContentBlock<MarketingPostsDto>(data, "posts")?.items, JOURNAL_POSTS), [data]);
 
   const post = posts.find((p) => p.slug === postSlug);
 
